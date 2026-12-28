@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "local_config.h"
 #include <string.h>
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
@@ -17,11 +18,7 @@
 #include "lwip/apps/sntp.h"
 
 // ---------------- WIFI ----------------
-#define WIFI_SSID "V30P"
-#define WIFI_PASS "Radon~190"
 
-#define AP_SSID "RFID"
-#define AP_PASS "12345678"
 
 // ---------------- PINS ----------------
 #define PIN_NUM_MISO 2
@@ -40,10 +37,10 @@ typedef struct {
 } User;
 
 User users[] = {
-    {{0x43,0x4F,0xCB,0xDC}, "Rishabh", 0},
-    {{0x53,0x68,0xA5,0xDD}, "Ranjan", 0},
-    {{0xE3,0x36,0xD9,0xFC}, "Rashmi", 0},
-    {{0xC3,0xD6,0xAF,0xFC}, "Amit", 0}
+    {{0x00, 0x00, 0x00, 0x01}, "Demo1", 0},
+    {{0x00, 0x00, 0x00, 0x02}, "Demo2", 0},
+    {{0x00, 0x00, 0x00, 0x03}, "Demo3", 0},
+    {{0x00, 0x00, 0x00, 0x04}, "Demo4", 0}
 };
 
 #define USER_COUNT (sizeof(users)/sizeof(User))

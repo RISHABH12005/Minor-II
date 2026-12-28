@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "local_config.h"
 #include <string.h>
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
@@ -43,10 +44,7 @@ typedef struct {
 } card_t;
 
 card_t cards[] = {
-    {{0x43, 0x4F, 0xCB, 0xDC}, "Rishabh"},
-    {{0x53, 0x68, 0xA5, 0xDD}, "Ranjan"},
-    {{0xE3, 0x36, 0xD9, 0xFC}, "Rashmi"},
-    {{0xC3, 0xD6, 0xAF, 0xFC}, "Amit"},
+    IDS_CARD_ENTRIES
 };
 
 const char* get_name(uint8_t *uid) {
@@ -190,15 +188,15 @@ void wifi_init() {
 
     wifi_config_t sta_config = {
         .sta = {
-            .ssid = "V30P",
-            .password = "Radon~190",
+            .ssid = WIFI_SSID,
+            .password = WIFI_PASS,
         },
     };
 
     wifi_config_t ap_config = {
         .ap = {
-            .ssid = "RFID",
-            .password = "12345678",
+            .ssid = AP_SSID,
+            .password = AP_PASS,
             .max_connection = 10,
             .authmode = WIFI_AUTH_WPA_WPA2_PSK
         },

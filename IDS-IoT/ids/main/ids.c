@@ -15,9 +15,7 @@
 #include "mqtt_client.h"
 
 // ---------------- WIFI ----------------
-#define WIFI_SSID "V30P"
-#define WIFI_PASS "Radon~190"
-#define MQTT_BROKER_URI "mqtt://10.70.40.202"
+#include "local_config.h"
 
 static EventGroupHandle_t wifi_event_group;
 #define WIFI_CONNECTED_BIT BIT0
@@ -40,9 +38,8 @@ typedef struct {
     const char *name;
 } card_t;
 
-card_t cards[] = {
-    {{0x53, 0x68, 0xA5, 0xDD}, "Amit"},
-    {{0xE3, 0x36, 0xD9, 0xFC}, "Rishabh"},
+static const card_t cards[] = {
+    IDS_CARD_ENTRIES
 };
 
 // ---------------- MQTT ----------------
@@ -140,8 +137,8 @@ const char* get_name(uint8_t *uid) {
 // ---------------- CLIENT MONITOR ----------------
 void publish_clients() {
 
-    wifi_sta_list_t list;
-    esp_wifi_ap_get_sta_list(&list);
+    wifi_sta_list_t list = {0};
+    if (esp_wifi_ap_get_sta_list(&list) != ESP_OK) return;
 
     if (list.num == last_client_count)
         return;
@@ -151,7 +148,8 @@ void publish_clients() {
     printf("\n===== CONNECTED DEVICES =====\n");
     printf("Total Clients: %d\n", list.num);
 
-    char payload[256] = "{ \"clients\": [";
+    char payload[768] = "{ \"clients\": [";
+    size_t used = strlen(payload);
 
     for (int i = 0; i < list.num; i++) {
 
@@ -164,18 +162,21 @@ void publish_clients() {
                s.rssi);
 
         char entry[64];
-        sprintf(entry,
+        int entry_size = snprintf(entry, sizeof(entry),
             "{\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"rssi\":%d}",
             s.mac[0],s.mac[1],s.mac[2],
             s.mac[3],s.mac[4],s.mac[5],
             s.rssi
         );
 
-        strcat(payload, entry);
-        if (i < list.num - 1) strcat(payload, ",");
+        if (entry_size < 0 || (size_t)entry_size >= sizeof(entry)) return;
+        int written = snprintf(payload + used, sizeof(payload) - used, "%s%s", entry, i < list.num - 1 ? "," : "");
+        if (written < 0 || (size_t)written >= sizeof(payload) - used) return;
+        used += (size_t)written;
     }
 
-    strcat(payload, "] }");
+    if (sizeof(payload) - used < 4) return;
+    snprintf(payload + used, sizeof(payload) - used, "] }");
 
     esp_mqtt_client_publish(mqtt_client, "rfid/clients", payload, 0, 1, 0);
 
@@ -197,12 +198,12 @@ static void wifi_event_handler(void* arg, esp_event_base_t base,
         xEventGroupSetBits(wifi_event_group, WIFI_CONNECTED_BIT);
     }
 
-    if (id == WIFI_EVENT_AP_STACONNECTED) {
+    if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
         client_count++;
         printf("Client Connected: %d\n", client_count);
     }
 
-    if (id == WIFI_EVENT_AP_STADISCONNECTED) {
+    if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STADISCONNECTED) {
         client_count--;
         if (client_count < 0) client_count = 0;
         printf("Client Disconnected: %d\n", client_count);
@@ -227,7 +228,7 @@ void wifi_init() {
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event_handler, NULL);
 
     wifi_config_t sta = {.sta = {.ssid=WIFI_SSID, .password=WIFI_PASS}};
-    wifi_config_t ap  = {.ap  = {.ssid="RFID", .password="12345678", .max_connection=10}};
+    wifi_config_t ap = {.ap = {.ssid=AP_SSID, .password=AP_PASS, .max_connection=10, .authmode=WIFI_AUTH_WPA2_PSK}};
 
     esp_wifi_set_mode(WIFI_MODE_APSTA);
     esp_wifi_set_config(WIFI_IF_STA, &sta);
@@ -248,6 +249,10 @@ void mqtt_init() {
 // ---------------- MAIN ----------------
 void app_main() {
 
+    if (strlen(WIFI_SSID) == 0 || strlen(WIFI_SSID) > 32 || strlen(WIFI_PASS) < 8 || strlen(WIFI_PASS) > 63 || strlen(AP_SSID) == 0 || strlen(AP_SSID) > 32 || strlen(AP_PASS) < 8 || strlen(AP_PASS) > 63 || strlen(MQTT_BROKER_URI) == 0) {
+        printf("Configure private network settings in local_config.h before running.\n");
+        return;
+    }
     wifi_init();
 
     xEventGroupWaitBits(wifi_event_group, WIFI_CONNECTED_BIT,
@@ -279,13 +284,17 @@ void app_main() {
                     printf("Detected: %s (%s)\n", name, status);
 
                     char payload[160];
-                    sprintf(payload,
+                    int payload_size = snprintf(payload, sizeof(payload),
                         "{\"name\":\"%s\",\"uid\":\"%02X%02X%02X%02X\",\"status\":\"%s\"}",
                         name,
                         uid[0], uid[1], uid[2], uid[3],
                         status
                     );
 
+                    if (payload_size < 0 || (size_t)payload_size >= sizeof(payload)) {
+                        vTaskDelay(pdMS_TO_TICKS(300));
+                        continue;
+                    }
                     esp_mqtt_client_publish(mqtt_client, "rfid/scan", payload, 0, 1, 0);
 
                     if (strcmp(status, "ALERT") == 0) {

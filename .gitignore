@@ -1,0 +1,11 @@
+# Local secrets and enrollment
+**/local_config.h
+.env
+.env.*
+!.env.example
+# Generated output and private development records
+__pycache__/
+*.py[cod]
+*.bundle
+rfid_log.txt
+**/build/

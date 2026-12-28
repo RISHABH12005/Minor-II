@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "local_config.h"
 #include <string.h>
 
 #include "driver/spi_master.h"
@@ -15,9 +16,6 @@
 #include "mqtt_client.h"
 
 // ---------------- WIFI ----------------
-#define WIFI_SSID "V30P"
-#define WIFI_PASS "Radon~190"
-#define MQTT_BROKER_URI "mqtt://10.70.40.202"
 
 static EventGroupHandle_t wifi_event_group;
 #define WIFI_CONNECTED_BIT BIT0
@@ -38,10 +36,7 @@ typedef struct {
 } card_t;
 
 card_t cards[] = {
-    {{0x43, 0x4F, 0xCB, 0xDC}, "Rishabh"},
-    {{0x53, 0x68, 0xA5, 0xDD}, "Ranjan"},
-    {{0xE3, 0x36, 0xD9, 0xFC}, "Rashmi"},
-    {{0xC3, 0xD6, 0xAF, 0xFC}, "Amit"},
+    IDS_CARD_ENTRIES
 };
 
 // ---------------- MQTT ----------------

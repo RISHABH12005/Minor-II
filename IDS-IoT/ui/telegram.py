@@ -1,4 +1,6 @@
 import json
+import os
+import re
 import time
 import threading
 from datetime import datetime
@@ -7,17 +9,44 @@ import requests
 import paho.mqtt.client as mqtt
 
 # ---------- CONFIG ----------
-BROKER = "10.70.40.202"
-BOT_TOKEN = "8706925211:AAEh6te4K5dT5mGkKGSFyecVv6OobbAmzlM"
-CHAT_ID = 6014210640
-ADMIN_ID = 6014210640
+# Set these only in the local process environment. Never commit real credentials.
+BOT_TOKEN = os.environ.get("IDS_TELEGRAM_BOT_TOKEN", "")
+BROKER = os.environ.get("IDS_MQTT_BROKER", "localhost")
+CHAT_ID = None
+ADMIN_ID = None
+users = {}
+name_to_uid = {}
 
-# ---------- USERS ----------
-users = {
-    "5368A5DD": "Amit",
-    "E336D9FC": "Rishabh"
-}
-name_to_uid = {v.lower(): k for k, v in users.items()}
+def load_config():
+    global CHAT_ID, ADMIN_ID, users, name_to_uid
+    if not BOT_TOKEN:
+        raise ValueError("Set IDS_TELEGRAM_BOT_TOKEN")
+    try:
+        CHAT_ID = int(os.environ["IDS_TELEGRAM_CHAT_ID"])
+        ADMIN_ID = int(os.environ["IDS_TELEGRAM_ADMIN_ID"])
+        mapping = json.loads(os.environ.get("IDS_ALLOWED_USERS", "{}"))
+        if not isinstance(mapping, dict) or any(
+            not re.fullmatch(r"[0-9A-Fa-f]{8}", key)
+            or not isinstance(value, str) or not value.strip()
+            for key, value in mapping.items()
+        ):
+            raise ValueError("Invalid UID map")
+        users = {key.upper(): value for key, value in mapping.items()}
+        name_to_uid = {value.lower(): key for key, value in users.items()}
+    except (KeyError, ValueError, TypeError) as exc:
+        raise ValueError("Set valid IDS_TELEGRAM_CHAT_ID, IDS_TELEGRAM_ADMIN_ID and IDS_ALLOWED_USERS") from exc
+
+def authorized_message(message):
+    if not isinstance(message, dict):
+        return False
+    sender = message.get("from")
+    chat = message.get("chat")
+    return (
+        ADMIN_ID is not None and CHAT_ID is not None
+        and isinstance(sender, dict) and isinstance(chat, dict)
+        and sender.get("id") == ADMIN_ID and chat.get("id") == CHAT_ID
+        and isinstance(message.get("text"), str)
+    )
 
 # ---------- STATE ----------
 uid_count = {}        # live
@@ -51,19 +80,23 @@ def send(msg):
             f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
             data={"chat_id": CHAT_ID, "text": msg},
             timeout=3
-        )
-    except Exception as e:
-        print("Telegram error:", e)
+        ).raise_for_status()
+    except requests.RequestException as exc:
+        print("Telegram request failed:", type(exc).__name__)
 
 # ---------- MQTT ----------
 def on_msg(client, userdata, msg):
     global wifi_clients, known_devices
+    if msg.topic not in {"rfid/scan", "rfid/clients"} or len(msg.payload) > 16384:
+        return
 
     # ---------- WIFI ----------
     if msg.topic == "rfid/clients":
         try:
             data = json.loads(msg.payload.decode())
-            wifi_clients = data.get("clients", [])
+            if not isinstance(data, dict) or not isinstance(data.get("clients"), list):
+                return
+            wifi_clients = [d for d in data["clients"][:10] if isinstance(d, dict)]
 
             current = set()
             for d in wifi_clients:
@@ -85,18 +118,26 @@ def on_msg(client, userdata, msg):
                     )
 
             known_devices.intersection_update(current)
-        except:
-            pass
+        except (ValueError, TypeError, UnicodeError):
+            print("Ignored malformed client message")
         return
 
     # ---------- RFID ----------
     try:
         data = json.loads(msg.payload.decode())
-    except:
+    except (ValueError, TypeError, UnicodeError):
         return
 
+    if not isinstance(data, dict):
+        return
     uid = data.get("uid")
     status = data.get("status")
+    if not isinstance(uid, str) or not re.fullmatch(r"[0-9A-Fa-f]{8}", uid) or status not in {"OK", "ALERT"}:
+        return
+    uid = uid.upper()
+    # Never trust a broker-supplied success status for an unknown UID.
+    if uid not in users:
+        status = "ALERT"
     name = users.get(uid, "Unknown")
 
     if not uid or uid in blocked:
@@ -157,12 +198,16 @@ def on_msg(client, userdata, msg):
         f"Attempts : {count}"
     )
 
+def on_connect(client, userdata, flags, reason_code, properties):
+    if reason_code == 0:
+        client.subscribe("rfid/scan")
+        client.subscribe("rfid/clients")
+
 def mqtt_loop():
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client.on_connect = on_connect
     client.on_message = on_msg
     client.connect(BROKER, 1883, 60)
-    client.subscribe("rfid/scan")
-    client.subscribe("rfid/clients")
     client.loop_forever()
 
 # ---------- TELEGRAM ----------
@@ -173,17 +218,22 @@ def tg_loop():
 
     while True:
         try:
-            res = requests.get(
+            response = requests.get(
                 url,
                 params={"offset": last_update_id + 1, "timeout": 30},
                 timeout=35
-            ).json()
+            )
+            response.raise_for_status()
+            res = response.json()
+            if not isinstance(res, dict) or not isinstance(res.get("result"), list):
+                time.sleep(1)
+                continue
 
             for upd in res.get("result", []):
                 last_update_id = upd["update_id"]
                 msg = upd.get("message")
 
-                if not msg or msg["from"]["id"] != ADMIN_ID:
+                if not authorized_message(msg):
                     continue
 
                 text = msg.get("text", "")
@@ -294,12 +344,13 @@ def tg_loop():
 
                 send("Invalid command")
 
-        except Exception as e:
-            print("Telegram error:", e)
+        except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+            print("Telegram polling failed:", type(exc).__name__)
             time.sleep(1)
 
 # ---------- MAIN ----------
 if __name__ == "__main__":
+    load_config()
     print("IDS in IoT (ESP32-C5 to RC522)")
 
     threading.Thread(target=mqtt_loop, daemon=True).start()

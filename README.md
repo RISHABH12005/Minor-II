@@ -64,8 +64,6 @@ The firmware scans RFID cards, checks each UID against the allowed user list, pu
 |   `-- img
 |-- LICENSE
 |-- README.md
-|-- project-rishabh.bundle
-`-- rfid_log.txt
 ```
 
 ## Firmware Overview
@@ -100,8 +98,8 @@ Example scan payload:
 
 ```json
 {
-  "name": "Rishabh",
-  "uid": "E336D9FC",
+  "name": "Demo",
+  "uid": "00000000",
   "status": "OK"
 }
 ```
@@ -121,17 +119,11 @@ Example client payload:
 
 ## Configuration
 
-Before building or running the project, configure these values for your own environment:
+Work inside `IDS-IoT/`. Copy `ids/main/local_config.example.h` to `ids/main/local_config.h` locally and supply private Wi-Fi, AP, MQTT and RFID enrollment values. The local header is ignored by Git. For the reference C files, use the same private header when compiling them in the ESP-IDF project.
 
-- WiFi SSID and password in `ids/main/ids.c`.
-- MQTT broker URI in `ids/main/ids.c`.
-- ESP32-C5 AP SSID, AP password, and maximum clients in `ids/main/ids.c`.
-- Telegram bot token, chat ID, and admin ID in `ui/telegram.py`.
-- Allowed UID and user mappings in both:
-  - `ids/main/ids.c`
-  - `ui/telegram.py`
+Set the local environment variables `IDS_TELEGRAM_BOT_TOKEN`, `IDS_TELEGRAM_CHAT_ID`, `IDS_TELEGRAM_ADMIN_ID` and `IDS_MQTT_BROKER` (defaults to localhost) before starting the bridge. `IDS_ALLOWED_USERS` is a JSON object mapping enrolled eight-character UID hex strings to names; it defaults to an empty map. Missing credentials stop the bridge before any network connection.
 
-Do not publish private WiFi passwords, bot tokens, or chat IDs in public repositories.
+Rotate any previously published credentials at their provider, including the Telegram token and Wi-Fi passwords. Removing them from current source does not revoke them or erase Git history. Keep RFID and Wi-Fi telemetry on an isolated, access-controlled network: the current MQTT transport is plaintext. Do not expose the broker publicly. RFID UID matching is a demonstration, not a secure door-access authentication mechanism.
 
 ## ESP-IDF Requirements
 
@@ -151,7 +143,7 @@ espressif/mqtt: '*'
 Open an ESP-IDF terminal, then run:
 
 ```powershell
-cd ids
+cd IDS-IoT/ids
 idf.py set-target esp32c5
 idf.py menuconfig
 idf.py build
@@ -197,13 +189,13 @@ ui/telegram.py
 Install Python dependencies:
 
 ```powershell
-pip install requests paho-mqtt
+pip install -r IDS-IoT/ui/requirements.txt
 ```
 
 Run the script:
 
 ```powershell
-python ui/telegram.py
+python IDS-IoT/ui/telegram.py
 ```
 
 The script subscribes to:
@@ -235,7 +227,7 @@ It sends Telegram messages for:
 
 The `test/esp32-c5/` folder contains experimental and reference C files for MQTT, RFID UID reading, and ESP32-C5 workflow testing.
 
-The `rfid_log.txt` file stores RFID scan log output from development runs.
+Keep development RFID scan logs local; they must not be committed.
 
 ## Documentation
 
