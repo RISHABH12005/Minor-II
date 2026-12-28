@@ -239,8 +239,9 @@ The `rfid_log.txt` file stores RFID scan log output from development runs.
 
 ## Documentation
 
-- [Report](https://drive.google.com/file/d/1RqRXOcsAUaRGssg3quj3L2y1gh22XqrC/view?usp=drive_link)
-- [Presentation](https://drive.google.com/file/d/1QONF-ldNksnUFNiEqGPQbsMe6mwwZ0x7/view?usp=drive_link)
+- [Report](IDS-IoT/doc/pdf/report.pdf)
+- [Presentation](IDS-IoT/doc/pdf/slide.pdf)
+- [Testing](https://youtu.be/7MgyB5kLQ8M)
 
 ## License
 
