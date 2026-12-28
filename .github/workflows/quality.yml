@@ -29,3 +29,4 @@ jobs:
           esp_idf_version: v5.5.2
           target: esp32c5
           path: IDS-IoT/ids
+          command: idf.py -B build-ci build
